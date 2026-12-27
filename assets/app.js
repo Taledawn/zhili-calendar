@@ -26,13 +26,17 @@
   var WEEKDAY_NAMES = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
   var SHIFT_ORDER = ['早', '中', '白', '学', '休'];
   var THEME_KEY = 'zhili-theme';
+  var TEAM_KEY = 'zhili-team';
   var DEFAULT_DATE = YEAR + '-01-01';
   var MONTH_COUNT = 12;
   var MOBILE_QUERY = '(max-width: 1060px)';
+  var teamNames = (meta.teamNames && meta.teamNames.length)
+    ? meta.teamNames : ['一值', '二值', '三值', '四值', '五值'];
 
   var els = {
     app: byId('app'),
     grid: grid,
+    calendarPanel: document.querySelector('.calendar-panel'),
     todayLine: byId('todayLine'),
     todayButton: byId('todayButton'),
     monthTrigger: byId('monthTrigger'),
@@ -43,6 +47,7 @@
     nextMonth: byId('nextMonth'),
     monthDialog: byId('monthDialog'),
     monthOptions: byId('monthOptions'),
+    teamSegment: byId('teamSegment'),
     myMonthSummary: byId('myMonthSummary'),
     detailPanel: byId('detailPanel'),
     closeDetail: byId('closeDetail'),
@@ -55,6 +60,7 @@
     myShiftGlyph: byId('myShiftGlyph'),
     myShiftTitle: byId('myShiftTitle'),
     myShiftSub: byId('myShiftSub'),
+    myTeamTag: byId('myTeamTag'),
     leaderSeal: byId('leaderSeal'),
     teamList: byId('teamList'),
     sheetBackdrop: byId('sheetBackdrop'),
@@ -85,6 +91,9 @@
   var backdropTimer = 0;
   var deferredPrompt = null;
   var explicitTheme = readSavedTheme() !== null;
+  var activeTeamIndex = readSavedTeam();
+  var touchState = null;
+  var suppressClickUntil = 0;
 
   /* ---------- small utilities ---------- */
 
@@ -135,12 +144,11 @@
   }
 
   function myTeamIndex() {
-    return meta.me && typeof meta.me.teamIndex === 'number' ? meta.me.teamIndex : 4;
+    return activeTeamIndex;
   }
 
   function myTeamName() {
-    if (meta.me && meta.me.team) return meta.me.team;
-    return (meta.teamNames && meta.teamNames[myTeamIndex()]) || '五值';
+    return teamNames[activeTeamIndex] || teamNames[0] || '五值';
   }
 
   function myShift(day) {
@@ -153,6 +161,20 @@
 
   function isSheetOpen() {
     return sheetOpen;
+  }
+
+  function readSavedTeam() {
+    try {
+      var saved = window.localStorage.getItem(TEAM_KEY);
+      if (saved !== null && /^\d+$/.test(saved)) {
+        var index = Number(saved);
+        if (index >= 0 && index < teamNames.length) return index;
+      }
+    } catch (error) {
+      /* storage restrictions: fall back to the default team for this visit */
+    }
+    var fallback = meta.me && typeof meta.me.teamIndex === 'number' ? meta.me.teamIndex : 4;
+    return fallback >= 0 && fallback < teamNames.length ? fallback : 0;
   }
 
   /* ---------- date state & hash ---------- */
@@ -355,10 +377,12 @@
     els.myShiftTitle.textContent = info.name;
     els.myShiftSub.innerHTML = '原表字「' + escapeHtml(mine) + '」<i aria-hidden="true"></i>' +
       (info.rest ? '休息' : '非休息');
+    if (els.myTeamTag) {
+      els.myTeamTag.innerHTML = '<i aria-hidden="true"></i>' + escapeHtml(myTeamName());
+    }
 
     els.leaderSeal.textContent = day.leader;
 
-    var teamNames = meta.teamNames || ['一值', '二值', '三值', '四值', '五值'];
     var myIndex = myTeamIndex();
     var rows = [];
     teamNames.forEach(function (teamName, teamIndex) {
@@ -463,6 +487,108 @@
     } else {
       goToDefaultWithToast();
     }
+  }
+
+  /* ---------- my team ---------- */
+
+  function renderTeamBar() {
+    if (!els.teamSegment) return;
+    var html = [];
+    teamNames.forEach(function (name, index) {
+      var current = index === activeTeamIndex;
+      html.push(
+        '<button type="button" class="team-segment-btn' + (current ? ' is-current' : '') + '" ' +
+        'data-team="' + index + '" aria-pressed="' + (current ? 'true' : 'false') + '" ' +
+        'aria-label="' + escapeHtml(name) + '视角' + (current ? '，当前选择' : '') + '">' +
+        escapeHtml(name) + '</button>'
+      );
+    });
+    els.teamSegment.innerHTML = html.join('');
+    syncTeamBar();
+  }
+
+  function syncTeamBar() {
+    if (els.teamSegment) {
+      Array.prototype.forEach.call(els.teamSegment.querySelectorAll('.team-segment-btn'), function (button) {
+        var buttonIndex = Number(button.getAttribute('data-team'));
+        var current = buttonIndex === activeTeamIndex;
+        button.classList.toggle('is-current', current);
+        button.setAttribute('aria-pressed', current ? 'true' : 'false');
+        button.setAttribute('aria-label', (teamNames[buttonIndex] || '') + '视角' + (current ? '，当前选择' : ''));
+      });
+    }
+  }
+
+  function applyTeam(index, options) {
+    if (!(index >= 0 && index < teamNames.length)) return false;
+    var opts = options || {};
+    var changed = index !== activeTeamIndex;
+    activeTeamIndex = index;
+    if (opts.persist !== false) {
+      try {
+        window.localStorage.setItem(TEAM_KEY, String(index));
+      } catch (error) {
+        /* keep the choice for this visit when storage is unavailable */
+      }
+    }
+    syncTeamBar();
+    renderTodayLine();
+    renderAll();
+    if (changed && opts.toast !== false) toast('已切换为' + myTeamName() + '视角');
+    return true;
+  }
+
+  /* ---------- swipe months (touch) ---------- */
+
+  var SWIPE_MIN_DISTANCE = 52;
+  var SWIPE_MAX_DURATION = 900;
+
+  function swipeBlocked() {
+    return sheetOpen || !!document.querySelector('dialog[open]');
+  }
+
+  function handleTouchStart(event) {
+    if (swipeBlocked() || event.touches.length !== 1) {
+      touchState = null;
+      return;
+    }
+    var touch = event.touches[0];
+    touchState = { id: touch.identifier, x: touch.clientX, y: touch.clientY, time: Date.now() };
+  }
+
+  function handleTouchEnd(event, cancelled) {
+    if (!touchState) return;
+    var start = touchState;
+    touchState = null;
+    if (cancelled) return;
+    var changed = event.changedTouches || [];
+    var touch = null;
+    for (var index = 0; index < changed.length; index += 1) {
+      if (changed[index].identifier === start.id) {
+        touch = changed[index];
+        break;
+      }
+    }
+    if (!touch) return;
+    var dx = touch.clientX - start.x;
+    var dy = touch.clientY - start.y;
+    var elapsed = Date.now() - start.time;
+    if (elapsed > SWIPE_MAX_DURATION) return;
+    if (Math.abs(dx) < SWIPE_MIN_DISTANCE) return;
+    if (Math.abs(dx) < Math.abs(dy) * 1.25) return;
+
+    // A swipe is a completed gesture, never a date tap—even at a month boundary.
+    suppressClickUntil = Date.now() + 450;
+    var targetMonth = viewMonth + (dx < 0 ? 1 : -1);
+    if (targetMonth < 0 || targetMonth >= MONTH_COUNT) return;
+    goToMonth(targetMonth);
+  }
+
+  function handleSwipeClick(event) {
+    if (Date.now() >= suppressClickUntil) return;
+    event.preventDefault();
+    event.stopPropagation();
+    suppressClickUntil = 0;
   }
 
   /* ---------- month picker & dialogs ---------- */
@@ -830,6 +956,13 @@
     els.installBtn.addEventListener('click', handleInstallClick);
     els.closeDetail.addEventListener('click', function () { closeDetailSheet(); });
     els.sheetBackdrop.addEventListener('click', function () { closeDetailSheet(); });
+    if (els.calendarPanel) {
+      els.calendarPanel.addEventListener('touchstart', handleTouchStart, { passive: true });
+      els.calendarPanel.addEventListener('touchend', function (event) { handleTouchEnd(event, false); }, { passive: true });
+      els.calendarPanel.addEventListener('touchcancel', function (event) { handleTouchEnd(event, true); }, { passive: true });
+      // Capture phase: a completed swipe must never turn into a date/button tap.
+      els.calendarPanel.addEventListener('click', handleSwipeClick, true);
+    }
 
     grid.addEventListener('click', function (event) {
       var cell = event.target.closest ? event.target.closest('.day-cell[data-date]') : null;
@@ -852,6 +985,13 @@
       if (option) chooseMonth(Number(option.dataset.month));
     });
 
+    if (els.teamSegment) {
+      els.teamSegment.addEventListener('click', function (event) {
+        var button = event.target.closest ? event.target.closest('.team-segment-btn[data-team]') : null;
+        if (button) applyTeam(Number(button.dataset.team));
+      });
+    }
+
     Array.prototype.forEach.call(document.querySelectorAll('[data-close-dialog]'), function (button) {
       button.addEventListener('click', function () {
         var dialog = button.closest('dialog');
@@ -864,10 +1004,18 @@
 
     window.addEventListener('hashchange', syncFromHash);
     window.addEventListener('storage', function (event) {
-      if (event.key !== THEME_KEY) return;
-      if (event.newValue === 'light' || event.newValue === 'dark') {
-        explicitTheme = true;
-        applyTheme(event.newValue, { persist: false });
+      if (event.key === THEME_KEY) {
+        if (event.newValue === 'light' || event.newValue === 'dark') {
+          explicitTheme = true;
+          applyTheme(event.newValue, { persist: false });
+        }
+        return;
+      }
+      if (event.key === TEAM_KEY && event.newValue !== null && /^\d+$/.test(event.newValue)) {
+        var teamIndex = Number(event.newValue);
+        if (teamIndex >= 0 && teamIndex < teamNames.length) {
+          applyTeam(teamIndex, { persist: false, toast: false });
+        }
       }
     });
     document.addEventListener('visibilitychange', function () {
@@ -942,6 +1090,7 @@
   /* ---------- init ---------- */
 
   function init() {
+    renderTeamBar();
     renderTodayLine();
     setupSystemTheme();
     setupInstall();
@@ -968,6 +1117,8 @@
         viewMonth: viewMonth,
         selectedDate: selectedDate,
         todayKey: todayKey,
+        teamIndex: activeTeamIndex,
+        teamName: myTeamName(),
         sheetOpen: isSheetOpen(),
         coveredDays: dayMap.size
       };

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" id="themeColor" content="#F2EEE4">
-  <meta name="description" content="值历 —— 为珞璜电厂五值同事准备的 2027 年离线运行日历。看五值班次、节假日与当日全值排班。">
+  <meta name="description" content="值历 —— 为珞璜电厂运行值班同事准备的 2027 年离线运行日历。可选我的班组，看每日班次、节假日与当日全值排班。">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -45,6 +45,7 @@
     <symbol id="i-gift" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10.5" rx="1.8"/><path d="M3.2 10h17.6M12 10v10.5M12 10c-1.7-4.4-6.5-4.7-6.5-1.8 0 1.8 3 1.8 6.5 1.8Zm0 0c1.7-4.4 6.5-4.7 6.5-1.8 0 1.8-3 1.8-6.5 1.8Z"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.2c2.7 1.9 5.2 2.4 7.2 2.4 0 6.4-1.6 12-7.2 15.2C6.4 17.6 4.8 12 4.8 5.6c2 0 4.5-.5 7.2-2.4Z"/><path d="m8.8 11.8 2.2 2.2 4.3-4.4"/></symbol>
     <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-team" viewBox="0 0 24 24"><path d="M15.8 19.2v-1.6a3.8 3.8 0 0 0-3.8-3.8H6.6a3.8 3.8 0 0 0-3.8 3.8v1.6M9.3 10.5a3.4 3.4 0 1 0 0-6.8 3.4 3.4 0 0 0 0 6.8ZM21.2 19.2v-1.6a3.8 3.8 0 0 0-2.8-3.65M15.4 3.95a3.4 3.4 0 0 1 0 6.45"/></symbol>
   </svg>
 
   <div class="ambient" aria-hidden="true">
@@ -62,6 +63,14 @@
           <span class="brand-sub"><span class="brand-context">珞璜电厂 <i></i> </span>2027 运行日历</span>
         </span>
       </a>
+      <div class="team-bar" id="teamBar">
+        <span class="team-bar-label">
+          <svg class="icon" aria-hidden="true"><use href="#i-team"></use></svg>
+          我的班组
+        </span>
+        <div class="team-segment" id="teamSegment" role="group" aria-label="选择一至五值中的我的班组"></div>
+        <span class="team-bar-note">切换后，按所选班组显示每日班次</span>
+      </div>
       <div class="topbar-actions">
         <button class="soft-button install-button" id="installBtn" type="button" aria-label="安装值历">
           <svg class="icon" aria-hidden="true"><use href="#i-install"></use></svg>
@@ -107,6 +116,8 @@
           </div>
         </div>
 
+        <div class="swipe-hint" aria-hidden="true"><span>←</span><span>左右滑动切换月份</span><span>→</span></div>
+
         <div class="weekdays" aria-hidden="true">
           <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span class="weekend">六</span><span class="weekend">日</span>
         </div>
@@ -146,7 +157,7 @@
         <div class="my-shift-block tone-mid" id="myShiftBlock">
           <div class="my-shift-head">
             <span class="eyebrow">我的班次 <span class="eyebrow-en">MY SHIFT</span></span>
-            <span class="my-tag"><i></i>五值</span>
+            <span class="my-tag" id="myTeamTag"><i></i>五值</span>
           </div>
           <div class="my-shift-main">
             <span class="my-shift-emblem" id="myShiftGlyph" aria-hidden="true">中</span>
@@ -201,7 +212,7 @@
       </button>
     </div>
     <div class="month-options" id="monthOptions"></div>
-    <p class="modal-footnote">切换月份会保留相同日序，超过当月天数则取月末。</p>
+    <p class="modal-footnote">切换月份会保留相同日序，超过当月天数则取月末；手机端也可在月历上左右滑动换月。</p>
   </dialog>
 
   <dialog class="modal" id="installDialog" aria-labelledby="installDialogTitle">
@@ -241,7 +252,7 @@
       <div>
         <span class="eyebrow"><i class="eyebrow-dot"></i>ABOUT <span class="eyebrow-en">关于值历</span></span>
         <h2 id="infoDialogTitle">从容掌握每个班次</h2>
-        <p>为珞璜电厂五值同事准备的 2027 年运行日历。安静、清晰、离线可用。</p>
+        <p>为珞璜电厂运行值班同事准备的 2027 年运行日历。默认五值视角，可在顶部切换我的班组；安静、清晰、离线可用。</p>
       </div>
       <button class="icon-button modal-close" type="button" data-close-dialog aria-label="关闭关于与数据说明">
         <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
@@ -258,16 +269,16 @@
       </div>
       <div class="info-row">
         <span class="info-icon"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg></span>
-        <div><h3>你的数据，只在此设备</h3><p>没有账号、没有追踪、没有广告，也不会把你的查看记录发送到任何服务器。排班数据与主题偏好仅保存在本机。</p></div>
+        <div><h3>你的数据，只在此设备</h3><p>没有账号、没有追踪、没有广告，也不会把你的查看记录发送到任何服务器。排班数据、主题与班组偏好仅保存在本机。</p></div>
       </div>
       <div class="info-row">
         <span class="info-icon"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"></use></svg></span>
-        <div><h3>键盘快捷操作</h3><p><kbd>PageUp</kbd> / <kbd>PageDown</kbd> 切换月份，日期获得焦点后用方向键移动，<kbd>Enter</kbd> 打开排班，<kbd>T</kbd> 回到今天，<kbd>Esc</kbd> 关闭弹层。</p></div>
+        <div><h3>操作小贴士</h3><p>手机端在月历上<b>左右滑动</b>可快速切换月份；顶部“我的班组”可在<span>一值</span>至<span>五值</span>之间切换。键盘：<kbd>PageUp</kbd> / <kbd>PageDown</kbd> 切换月份，方向键移动日期，<kbd>Enter</kbd> 打开排班，<kbd>T</kbd> 回到今天，<kbd>Esc</kbd> 关闭弹层。</p></div>
       </div>
     </div>
     <div class="info-signature">
       <img src="icons/mark.svg" width="28" height="28" alt="">
-      <span>值历 <i></i> 把每一个工作日，过得从容一点。</span>
+      <span>值历 v1.2.0 <i></i> 把每一个工作日，过得从容一点。</span>
     </div>
   </dialog>
 
