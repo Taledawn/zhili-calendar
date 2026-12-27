@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" id="themeColor" content="#F2EEE4">
+  <meta name="description" content="值历 —— 为珞璜电厂五值同事准备的 2027 年离线运行日历。看五值班次、节假日与当日全值排班。">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="值历">
+  <title>值历 · 珞璜电厂 2027 运行日历</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icons/mark.svg">
+  <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="assets/styles.css">
+  <script>
+    (function () {
+      var theme = 'light';
+      try {
+        var saved = localStorage.getItem('zhili-theme');
+        if (saved === 'light' || saved === 'dark') theme = saved;
+        else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) theme = 'dark';
+      } catch (error) {}
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
+</head>
+<body>
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M14.5 6.5 9 12l5.5 5.5"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9.5 6.5 5.5 5.5-5.5 5.5"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5l1.5 1.5M17 17l1.5 1.5M18.5 5.5 17 7M7 17l-1.5 1.5"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.1 14.4A8.5 8.5 0 0 1 9.6 3.9a8.5 8.5 0 1 0 10.5 10.5Z"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 10.7v5.4M12 7.5v.15"/></symbol>
+    <symbol id="i-install" viewBox="0 0 24 24"><path d="M12 3.8v11.2M7.6 11l4.4 4.4 4.4-4.4M4.5 19.8h15"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.2 6.2 11.6 11.6M17.8 6.2 6.2 17.8"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4.5 12h14.5M13.5 6.5 19 12l-5.5 5.5"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/><path d="M12 1.8v2.4M12 19.8v2.4M1.8 12h2.4M19.8 12h2.4"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2.4"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7M12 14.4v2.1"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.7" y="6" width="18.6" height="12" rx="2.6"/><path d="M6.5 10h.1M10 10h.1M13.5 10h.1M17 10h.1M6.5 13h.1M10 13h.1M13.5 13h.1M17 13h.1M8.4 16h7.2"/></symbol>
+    <symbol id="i-gift" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10.5" rx="1.8"/><path d="M3.2 10h17.6M12 10v10.5M12 10c-1.7-4.4-6.5-4.7-6.5-1.8 0 1.8 3 1.8 6.5 1.8Zm0 0c1.7-4.4 6.5-4.7 6.5-1.8 0 1.8-3 1.8-6.5 1.8Z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.2c2.7 1.9 5.2 2.4 7.2 2.4 0 6.4-1.6 12-7.2 15.2C6.4 17.6 4.8 12 4.8 5.6c2 0 4.5-.5 7.2-2.4Z"/><path d="m8.8 11.8 2.2 2.2 4.3-4.4"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+  </svg>
+
+  <div class="ambient" aria-hidden="true">
+    <span class="ambient-orb orb-one"></span>
+    <span class="ambient-orb orb-two"></span>
+    <span class="ambient-ring"></span>
+  </div>
+
+  <div class="app" id="app">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="值历首页">
+        <img class="brand-mark" src="icons/mark.svg" width="42" height="42" alt="">
+        <span class="brand-copy">
+          <span class="brand-name">值历</span>
+          <span class="brand-sub"><span class="brand-context">珞璜电厂 <i></i> </span>2027 运行日历</span>
+        </span>
+      </a>
+      <div class="topbar-actions">
+        <button class="soft-button install-button" id="installBtn" type="button" aria-label="安装值历">
+          <svg class="icon" aria-hidden="true"><use href="#i-install"></use></svg>
+          <span class="install-label">安装应用</span>
+        </button>
+        <button class="icon-button" id="infoBtn" type="button" aria-label="数据说明与使用帮助" title="数据说明与使用帮助">
+          <svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg>
+        </button>
+        <button class="theme-switch" id="themeToggle" type="button" role="switch" aria-checked="false" aria-label="深色模式" title="切换白天 / 黑夜模式">
+          <span class="theme-track" aria-hidden="true">
+            <svg class="icon theme-icon sun"><use href="#i-sun"></use></svg>
+            <svg class="icon theme-icon moon"><use href="#i-moon"></use></svg>
+          </span>
+          <span class="theme-thumb" aria-hidden="true"></span>
+        </button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="calendar-panel panel" aria-label="月历">
+        <div class="today-line" id="todayLine"></div>
+
+        <div class="calendar-head">
+          <button class="month-trigger" id="monthTrigger" type="button" aria-haspopup="dialog" aria-label="选择月份">
+            <span class="month-number" id="monthNumber">01</span>
+            <span class="month-meta">
+              <span class="month-cn" id="monthLabel">一月</span>
+              <span class="month-en" id="monthEnglish">2027 · JANUARY</span>
+            </span>
+            <span class="month-chevron" aria-hidden="true"><svg class="icon"><use href="#i-chevron-down"></use></svg></span>
+          </button>
+          <div class="calendar-actions" aria-label="月份导航">
+            <button class="icon-button nav-button" id="prevMonth" type="button" aria-label="上一个月" title="上一个月">
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron-left"></use></svg>
+            </button>
+            <button class="today-button" id="todayButton" type="button" aria-label="回到今天" title="回到今天">
+              <svg class="icon" aria-hidden="true"><use href="#i-target"></use></svg>
+              <span>今天</span>
+            </button>
+            <button class="icon-button nav-button" id="nextMonth" type="button" aria-label="下一个月" title="下一个月">
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="weekdays" aria-hidden="true">
+          <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span class="weekend">六</span><span class="weekend">日</span>
+        </div>
+        <div class="days-grid" id="calendarGrid" role="group" aria-label="2027 年 1 月日历"></div>
+
+        <div class="calendar-foot">
+          <div class="legend" aria-label="五值班次颜色图例">
+            <span class="legend-title">五值班次</span>
+            <span class="legend-item tone-early"><i>早</i>早班</span>
+            <span class="legend-item tone-mid"><i>中</i>中班</span>
+            <span class="legend-item tone-day"><i>白</i>白班</span>
+            <span class="legend-item tone-study"><i>学</i>学习</span>
+            <span class="legend-item tone-rest"><i>休</i>休息</span>
+          </div>
+          <div class="my-month" id="myMonthSummary" aria-label="五值本月班次统计"></div>
+        </div>
+      </section>
+
+      <aside class="detail-panel panel" id="detailPanel" aria-label="当日排班详情" tabindex="-1">
+        <div class="sheet-grip" aria-hidden="true"><span></span></div>
+        <button class="icon-button sheet-close" id="closeDetail" type="button" aria-label="关闭当日排班">
+          <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+        </button>
+        <div class="detail-head">
+          <span class="eyebrow"><i class="eyebrow-dot"></i>当日排班 <span class="eyebrow-en">DAILY ROSTER</span></span>
+          <span class="status-tag" id="detailStatus"></span>
+        </div>
+
+        <div class="detail-date">
+          <span class="detail-day" id="detailDay">01</span>
+          <div class="detail-date-info">
+            <div class="detail-month-line"><span id="detailMonth">一月</span><span class="detail-year" id="detailYear">2027</span></div>
+            <div class="detail-weekday" id="detailWeekday">星期五</div>
+          </div>
+        </div>
+
+        <div class="my-shift-block tone-mid" id="myShiftBlock">
+          <div class="my-shift-head">
+            <span class="eyebrow">我的班次 <span class="eyebrow-en">MY SHIFT</span></span>
+            <span class="my-tag"><i></i>五值</span>
+          </div>
+          <div class="my-shift-main">
+            <span class="my-shift-emblem" id="myShiftGlyph" aria-hidden="true">中</span>
+            <div class="my-shift-info">
+              <div class="my-shift-title" id="myShiftTitle">中班</div>
+              <div class="my-shift-sub" id="myShiftSub">原表字「中」<i></i>非休息</div>
+            </div>
+          </div>
+        </div>
+
+        <section class="leader-block" aria-label="值班负责人">
+          <div class="leader-copy">
+            <span class="eyebrow">值班负责人 <span class="eyebrow-en">DUTY LEADER</span></span>
+            <div class="leader-role-line"><span class="leader-role">值班长</span><span class="leader-note">当班负责人</span></div>
+            <p class="leader-fine">原表仅列单字姓氏，未补全名</p>
+          </div>
+          <div class="leader-seal" aria-hidden="true"><span id="leaderSeal">丁</span></div>
+        </section>
+
+        <section class="team-block" aria-labelledby="teamsTitle">
+          <div class="section-head">
+            <span class="eyebrow" id="teamsTitle">各值排班 <span class="eyebrow-en">ALL TEAMS</span></span>
+            <span class="section-hint">当日全表</span>
+          </div>
+          <ul class="team-list" id="teamList"></ul>
+        </section>
+
+        <p class="detail-footnote">
+          <svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg>
+          <span>班次按原表字抄录，「学」通常为学习；原表未注明起止时刻。</span>
+        </p>
+      </aside>
+    </main>
+
+    <footer class="app-footer">
+      <span class="footer-item"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>离线可用 <i></i> 数据仅保存在此设备</span>
+      <span class="footer-item footer-source">排班据 2027 运行部倒班表（更正版） <i></i> 节假日据国办发明电〔2026〕10号</span>
+    </footer>
+  </div>
+
+  <div class="sheet-backdrop" id="sheetBackdrop" aria-hidden="true" hidden></div>
+
+  <dialog class="modal" id="monthDialog" aria-labelledby="monthDialogTitle">
+    <div class="modal-head">
+      <div>
+        <span class="eyebrow"><i class="eyebrow-dot"></i>2027 <span class="eyebrow-en">MONTHS</span></span>
+        <h2 id="monthDialogTitle">选择月份</h2>
+        <p>全年排班已收入，任选一个月查看</p>
+      </div>
+      <button class="icon-button modal-close" type="button" data-close-dialog aria-label="关闭月份选择">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+      </button>
+    </div>
+    <div class="month-options" id="monthOptions"></div>
+    <p class="modal-footnote">切换月份会保留相同日序，超过当月天数则取月末。</p>
+  </dialog>
+
+  <dialog class="modal" id="installDialog" aria-labelledby="installDialogTitle">
+    <div class="modal-head">
+      <div>
+        <span class="eyebrow"><i class="eyebrow-dot"></i>INSTALL <span class="eyebrow-en">值历 · 离线随行</span></span>
+        <h2 id="installDialogTitle">装到桌面与主屏幕</h2>
+        <p>安装后像普通 App 一样打开，没有网络也能查看全年排班。</p>
+      </div>
+      <button class="icon-button modal-close" type="button" data-close-dialog aria-label="关闭安装说明">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+      </button>
+    </div>
+    <div class="install-steps">
+      <div class="install-step">
+        <span class="platform-badge">电脑</span>
+        <div><h3>Windows / macOS</h3><p>用 Edge 或 Chrome 打开本页，点击地址栏右侧的安装图标，或选择浏览器菜单中的“安装值历”/“将此站点作为应用安装”。</p></div>
+      </div>
+      <div class="install-step">
+        <span class="platform-badge">Android</span>
+        <div><h3>Android</h3><p>用 Chrome 打开本页，点击浏览器菜单中的“安装应用”或“添加到主屏幕”。</p></div>
+      </div>
+      <div class="install-step">
+        <span class="platform-badge">iPhone</span>
+        <div><h3>iPhone / iPad</h3><p>用 Safari 打开本页，点击底部的分享按钮，再选择“添加到主屏幕”。</p></div>
+      </div>
+      <div class="install-step">
+        <span class="platform-badge">macOS</span>
+        <div><h3>macOS 提示</h3><p>电脑端同样可用浏览器菜单安装。若用 Safari，可打开“文件 → 添加到程序坞”，或直接用 Chrome / Edge 访问。</p></div>
+      </div>
+    </div>
+    <p class="modal-footnote">手机通过浏览器安装时，需要页面以 HTTPS（或本机 localhost）打开。若看到的是本地文件，请先部署到任意 HTTPS 静态托管，或按说明使用随附的启动器。</p>
+  </dialog>
+
+  <dialog class="modal" id="infoDialog" aria-labelledby="infoDialogTitle">
+    <div class="modal-head">
+      <div>
+        <span class="eyebrow"><i class="eyebrow-dot"></i>ABOUT <span class="eyebrow-en">关于值历</span></span>
+        <h2 id="infoDialogTitle">从容掌握每个班次</h2>
+        <p>为珞璜电厂五值同事准备的 2027 年运行日历。安静、清晰、离线可用。</p>
+      </div>
+      <button class="icon-button modal-close" type="button" data-close-dialog aria-label="关闭关于与数据说明">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+      </button>
+    </div>
+    <div class="info-list">
+      <div class="info-row">
+        <span class="info-icon"><svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg></span>
+        <div><h3>排班数据</h3><p>来自你提供的《2027年运行部倒班表》Excel（2026-12-28 更正版，已取代此前的图片识别结果）。已逐格核对 365 天、值班长及一至五值班次。值班长按原表单字姓氏显示；“学”保留原表字，不擅自改写；班次起止时刻与工时原表未列，不做推断。</p></div>
+      </div>
+      <div class="info-row">
+        <span class="info-icon"><svg class="icon" aria-hidden="true"><use href="#i-gift"></use></svg></span>
+        <div><h3>节假日与调休</h3><p>依据国务院办公厅《关于2027年部分节假日安排的通知》（国办发明电〔2026〕10号，2026-11-05）：放假 29 天，调休补班 5 天。逢调休上班的周末会标“调休补班”。</p><p class="info-link"><a href="https://www.gov.cn/zhengce/content/202611/content_7085101.htm" target="_blank" rel="noopener noreferrer">查看中国政府网原文 <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></a></p></div>
+      </div>
+      <div class="info-row">
+        <span class="info-icon"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg></span>
+        <div><h3>你的数据，只在此设备</h3><p>没有账号、没有追踪、没有广告，也不会把你的查看记录发送到任何服务器。排班数据与主题偏好仅保存在本机。</p></div>
+      </div>
+      <div class="info-row">
+        <span class="info-icon"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"></use></svg></span>
+        <div><h3>键盘快捷操作</h3><p><kbd>PageUp</kbd> / <kbd>PageDown</kbd> 切换月份，日期获得焦点后用方向键移动，<kbd>Enter</kbd> 打开排班，<kbd>T</kbd> 回到今天，<kbd>Esc</kbd> 关闭弹层。</p></div>
+      </div>
+    </div>
+    <div class="info-signature">
+      <img src="icons/mark.svg" width="28" height="28" alt="">
+      <span>值历 <i></i> 把每一个工作日，过得从容一点。</span>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <noscript>
+    <div class="noscript">值历需要启用 JavaScript 才能显示日历。请在浏览器设置中开启 JavaScript 后刷新页面。</div>
+  </noscript>
+
+  <script src="assets/data.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
