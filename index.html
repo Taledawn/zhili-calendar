@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" id="themeColor" content="#F2EEE4">
-  <meta name="description" content="值历 —— 为珞璜电厂运行值班同事准备的 2027 年离线运行日历。可选我的班组，看每日班次、节假日与当日全值排班。">
+  <meta name="description" content="值历 —— 为珞璜电厂运行值班同事准备的 2026–2028 年离线运行日历。可选我的班组，看每日班次、节假日与当日全值排班；手机可左右滑动切换月份。">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="值历">
-  <title>值历 · 珞璜电厂 2027 运行日历</title>
+  <title>值历 · 珞璜电厂 2026–2028 运行日历</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="icons/mark.svg">
   <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png">
@@ -60,7 +60,7 @@
         <img class="brand-mark" src="icons/mark.svg" width="42" height="42" alt="">
         <span class="brand-copy">
           <span class="brand-name">值历</span>
-          <span class="brand-sub"><span class="brand-context">珞璜电厂 <i></i> </span>2027 运行日历</span>
+          <span class="brand-sub"><span class="brand-context">珞璜电厂 <i></i> </span>2026–2028 运行日历</span>
         </span>
       </a>
       <div class="team-bar" id="teamBar">
@@ -121,7 +121,11 @@
         <div class="weekdays" aria-hidden="true">
           <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span class="weekend">六</span><span class="weekend">日</span>
         </div>
-        <div class="days-grid" id="calendarGrid" role="group" aria-label="2027 年 1 月日历"></div>
+        <div class="month-viewport" id="monthViewport">
+          <div class="days-grid" id="calendarGrid" role="group" aria-label="2027 年 1 月日历"></div>
+          <div class="days-grid month-outgoing" id="monthOutgoing" aria-hidden="true" inert hidden></div>
+          <div class="days-grid month-neighbor" id="monthNeighbor" aria-hidden="true" inert hidden></div>
+        </div>
 
         <div class="calendar-foot">
           <div class="legend" aria-label="五值班次颜色图例">
@@ -171,8 +175,8 @@
         <section class="leader-block" aria-label="值班负责人">
           <div class="leader-copy">
             <span class="eyebrow">值班负责人 <span class="eyebrow-en">DUTY LEADER</span></span>
-            <div class="leader-role-line"><span class="leader-role">值班长</span><span class="leader-note">当班负责人</span></div>
-            <p class="leader-fine">原表仅列单字姓氏，未补全名</p>
+            <div class="leader-role-line"><span class="leader-role">值班长</span><span class="leader-note" id="leaderNote">当班负责人</span></div>
+            <p class="leader-fine" id="leaderFine">原表仅列单字姓氏，未补全名</p>
           </div>
           <div class="leader-seal" aria-hidden="true"><span id="leaderSeal">丁</span></div>
         </section>
@@ -187,14 +191,14 @@
 
         <p class="detail-footnote">
           <svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg>
-          <span>班次按原表字抄录，「学」通常为学习；原表未注明起止时刻。</span>
+          <span id="detailFootnoteText">班次按原表字抄录，「学」通常为学习；原表未注明起止时刻。</span>
         </p>
       </aside>
     </main>
 
     <footer class="app-footer">
       <span class="footer-item"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>离线可用 <i></i> 数据仅保存在此设备</span>
-      <span class="footer-item footer-source">排班据 2027 运行部倒班表（更正版） <i></i> 节假日据国办发明电〔2026〕10号</span>
+      <span class="footer-item footer-source">2027 排班据运行部倒班表（更正版） <i></i> 2026/2028 按规律顺延、负责人留空 <i></i> 节假日：2026/2027 国办通知，2028 待公布</span>
     </footer>
   </div>
 
@@ -203,16 +207,17 @@
   <dialog class="modal" id="monthDialog" aria-labelledby="monthDialogTitle">
     <div class="modal-head">
       <div>
-        <span class="eyebrow"><i class="eyebrow-dot"></i>2027 <span class="eyebrow-en">MONTHS</span></span>
-        <h2 id="monthDialogTitle">选择月份</h2>
-        <p>全年排班已收入，任选一个月查看</p>
+        <span class="eyebrow"><i class="eyebrow-dot"></i><span id="monthDialogYear">2027</span> <span class="eyebrow-en">MONTHS</span></span>
+        <h2 id="monthDialogTitle">选择年月</h2>
+        <p>2026–2028 三年排班已收入，先选年份再选月份</p>
       </div>
       <button class="icon-button modal-close" type="button" data-close-dialog aria-label="关闭月份选择">
         <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
       </button>
     </div>
+    <div class="year-tabs" id="yearTabs" role="group" aria-label="选择年份"></div>
     <div class="month-options" id="monthOptions"></div>
-    <p class="modal-footnote">切换月份会保留相同日序，超过当月天数则取月末；手机端也可在月历上左右滑动换月。</p>
+    <p class="modal-footnote">切换月份会保留相同日序，超过当月天数则取月末；手机端也可在月历上左右滑动换月，可跨年。</p>
   </dialog>
 
   <dialog class="modal" id="installDialog" aria-labelledby="installDialogTitle">
@@ -252,7 +257,7 @@
       <div>
         <span class="eyebrow"><i class="eyebrow-dot"></i>ABOUT <span class="eyebrow-en">关于值历</span></span>
         <h2 id="infoDialogTitle">从容掌握每个班次</h2>
-        <p>为珞璜电厂运行值班同事准备的 2027 年运行日历。默认五值视角，可在顶部切换我的班组；安静、清晰、离线可用。</p>
+        <p>为珞璜电厂运行值班同事准备的 2026–2028 年运行日历。默认五值视角，可在顶部切换我的班组；安静、清晰、离线可用。</p>
       </div>
       <button class="icon-button modal-close" type="button" data-close-dialog aria-label="关闭关于与数据说明">
         <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
@@ -261,11 +266,11 @@
     <div class="info-list">
       <div class="info-row">
         <span class="info-icon"><svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg></span>
-        <div><h3>排班数据</h3><p>来自你提供的《2027年运行部倒班表》Excel（2026-12-28 更正版，已取代此前的图片识别结果）。已逐格核对 365 天、值班长及一至五值班次。值班长按原表单字姓氏显示；“学”保留原表字，不擅自改写；班次起止时刻与工时原表未列，不做推断。</p></div>
+        <div><h3>排班数据</h3><p>2027 年来自你提供的《2027年运行部倒班表》Excel（2026-12-28 更正版），已逐格核对 365 天、值班长及一至五值班次。<b>2026、2028 年按 2027 年表的规律顺延推算</b>：五个值共用 10 天循环（休→休→中→休→早→白→白→中→学→早），按一值至五值依次错开 2 天；这两年的班次不是原表，<b>值班负责人留空</b>（2026 原表未提供、2028 尚未排定）。如与实际排班不符，以运行部正式表为准。值班长按原表单字姓氏显示；“学”保留原表字；班次起止时刻与工时原表未列，不做推断。</p></div>
       </div>
       <div class="info-row">
         <span class="info-icon"><svg class="icon" aria-hidden="true"><use href="#i-gift"></use></svg></span>
-        <div><h3>节假日与调休</h3><p>依据国务院办公厅《关于2027年部分节假日安排的通知》（国办发明电〔2026〕10号，2026-11-05）：放假 29 天，调休补班 5 天。逢调休上班的周末会标“调休补班”。</p><p class="info-link"><a href="https://www.gov.cn/zhengce/content/202611/content_7085101.htm" target="_blank" rel="noopener noreferrer">查看中国政府网原文 <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></a></p></div>
+        <div><h3>节假日与调休</h3><p>2026 年依据国务院办公厅《关于2026年部分节假日安排的通知》（国办发明电〔2025〕7号，2025-11-04）：放假 33 天，调休补班 6 天（1 月 4 日、2 月 14 日、2 月 28 日、5 月 9 日、9 月 20 日、10 月 10 日）。2027 年依据国办发明电〔2026〕10号（2026-11-05）：放假 29 天，调休补班 5 天。2028 年安排截至 2026-12-28 尚未公布，因此 <b>2028 年只标周末</b>，不标法定节假日与调休补班；待官方发布后更新。</p><p class="info-link"><a href="https://www.gov.cn/zhengce/content/202511/content_7047090.htm" target="_blank" rel="noopener noreferrer">2026 年通知原文 <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></a> · <a href="https://www.gov.cn/zhengce/content/202611/content_7085101.htm" target="_blank" rel="noopener noreferrer">2027 年通知原文 <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></a></p></div>
       </div>
       <div class="info-row">
         <span class="info-icon"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg></span>
@@ -273,12 +278,12 @@
       </div>
       <div class="info-row">
         <span class="info-icon"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"></use></svg></span>
-        <div><h3>操作小贴士</h3><p>手机端在月历上<b>左右滑动</b>可快速切换月份；顶部“我的班组”可在<span>一值</span>至<span>五值</span>之间切换。键盘：<kbd>PageUp</kbd> / <kbd>PageDown</kbd> 切换月份，方向键移动日期，<kbd>Enter</kbd> 打开排班，<kbd>T</kbd> 回到今天，<kbd>Esc</kbd> 关闭弹层。</p></div>
+        <div><h3>操作小贴士</h3><p>手机端在月历上<b>左右滑动</b>切换月份，月历会<b>跟着手指移动</b>，松手后自动滑到上/下月；可连续跨年（2026 年 1 月与 2028 年 12 月是两端）。顶部“我的班组”可在<span>一值</span>至<span>五值</span>之间切换；点击月份可先选年份再选月份。键盘：<kbd>PageUp</kbd> / <kbd>PageDown</kbd> 切换月份，方向键移动日期，<kbd>Enter</kbd> 打开排班，<kbd>T</kbd> 回到今天，<kbd>Esc</kbd> 关闭弹层。</p></div>
       </div>
     </div>
     <div class="info-signature">
       <img src="icons/mark.svg" width="28" height="28" alt="">
-      <span>值历 v1.2.0 <i></i> 把每一个工作日，过得从容一点。</span>
+      <span>值历 v1.3.0 <i></i> 把每一个工作日，过得从容一点。</span>
     </div>
   </dialog>
 

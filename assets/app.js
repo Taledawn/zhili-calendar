@@ -1,5 +1,5 @@
 /* =========================================================
-   值历 · 珞璜电厂 2027 运行日历
+   值历 · 珞璜电厂 2026–2028 运行日历
    Offline interaction layer. No dependencies, no network calls.
    ========================================================= */
 (function () {
@@ -19,6 +19,11 @@
 
   var meta = DATA.meta;
   var YEAR = meta.year;
+  var FIRST_YEAR = typeof meta.firstYear === 'number' ? meta.firstYear : YEAR;
+  var LAST_YEAR = typeof meta.lastYear === 'number' ? meta.lastYear : YEAR;
+  var COVERAGE_START = meta.coverageStart || (FIRST_YEAR + '-01-01');
+  var COVERAGE_END = meta.coverageEnd || (LAST_YEAR + '-12-31');
+  var TOTAL_MONTHS = (LAST_YEAR - FIRST_YEAR + 1) * 12;
   var days = DATA.days;
   var dayMap = new Map();
   days.forEach(function (day) { dayMap.set(day.date, day); });
@@ -36,6 +41,9 @@
   var els = {
     app: byId('app'),
     grid: grid,
+    monthViewport: byId('monthViewport'),
+    monthOutgoing: byId('monthOutgoing'),
+    monthNeighbor: byId('monthNeighbor'),
     calendarPanel: document.querySelector('.calendar-panel'),
     todayLine: byId('todayLine'),
     todayButton: byId('todayButton'),
@@ -46,7 +54,9 @@
     prevMonth: byId('prevMonth'),
     nextMonth: byId('nextMonth'),
     monthDialog: byId('monthDialog'),
+    monthDialogYear: byId('monthDialogYear'),
     monthOptions: byId('monthOptions'),
+    yearTabs: byId('yearTabs'),
     teamSegment: byId('teamSegment'),
     myMonthSummary: byId('myMonthSummary'),
     detailPanel: byId('detailPanel'),
@@ -62,6 +72,9 @@
     myShiftSub: byId('myShiftSub'),
     myTeamTag: byId('myTeamTag'),
     leaderSeal: byId('leaderSeal'),
+    leaderNote: byId('leaderNote'),
+    leaderFine: byId('leaderFine'),
+    detailFootnoteText: byId('detailFootnoteText'),
     teamList: byId('teamList'),
     sheetBackdrop: byId('sheetBackdrop'),
     themeToggle: byId('themeToggle'),
@@ -84,15 +97,19 @@
 
   var todayKey = getTodayKey();
   var selectedDate = DEFAULT_DATE;
+  var viewYear = YEAR;
   var viewMonth = 0;
   var sheetOpen = false;
-  var renderedMonth = null;
   var toastTimer = 0;
   var backdropTimer = 0;
   var deferredPrompt = null;
   var explicitTheme = readSavedTheme() !== null;
   var activeTeamIndex = readSavedTeam();
-  var touchState = null;
+  var dragState = null;
+  var monthSlideToken = 0;
+  var monthSlideTimer = 0;
+  var monthAnimating = false;
+  var dialogYear = YEAR;
   var suppressClickUntil = 0;
 
   /* ---------- small utilities ---------- */
@@ -120,12 +137,38 @@
     return isoKey(new Date());
   }
 
-  function monthLength(monthIndex) {
-    return new Date(YEAR, monthIndex + 1, 0).getDate();
+  function monthLength(year, monthIndex) {
+    return new Date(year, monthIndex + 1, 0).getDate();
   }
 
-  function dateInMonth(monthIndex, dayNumber) {
-    return YEAR + '-' + pad2(monthIndex + 1) + '-' + pad2(dayNumber);
+  function dateInMonth(year, monthIndex, dayNumber) {
+    return year + '-' + pad2(monthIndex + 1) + '-' + pad2(dayNumber);
+  }
+
+  function monthIndexFor(year, monthIndex) {
+    return (year - FIRST_YEAR) * 12 + monthIndex;
+  }
+
+  function yearForMonthIndex(index) {
+    return FIRST_YEAR + Math.floor(index / 12);
+  }
+
+  function monthForMonthIndex(index) {
+    return ((index % 12) + 12) % 12;
+  }
+
+  function currentMonthIndex() {
+    return monthIndexFor(viewYear, viewMonth);
+  }
+
+  function monthRowCount(year, monthIndex) {
+    var first = new Date(year, monthIndex, 1);
+    var firstOffset = (first.getDay() + 6) % 7;
+    return Math.ceil((firstOffset + monthLength(year, monthIndex)) / 7);
+  }
+
+  function prefersReducedMotion() {
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
   function addDays(key, delta) {
@@ -204,6 +247,12 @@
     var fromHash = readHashDate();
     if (fromHash) return fromHash;
     if (dayMap.has(todayKey)) return todayKey;
+    // Outside the covered years: open on the nearest edge month and let the
+    // today-line explain why, instead of silently jumping to another year.
+    var edge = todayKey < COVERAGE_START
+      ? dateInMonth(FIRST_YEAR, 0, 1)
+      : dateInMonth(LAST_YEAR, 11, 31);
+    if (dayMap.has(edge)) return edge;
     if (dayMap.has(DEFAULT_DATE)) return DEFAULT_DATE;
     return days[0] ? days[0].date : DEFAULT_DATE;
   }
@@ -217,33 +266,32 @@
     else if (day.kind === 'adjusted') kindText = '调休补班，';
     else if (day.kind === 'weekend') kindText = '周末，';
     var shift = shiftInfo(myShift(day));
-    return date.getFullYear() + '年' + (date.getMonth() + 1) + '月' + date.getDate() + '日 ' +
-      day.weekdayName + '，' + kindText + myTeamName() + shift.name + '，值班长' + day.leader;
+    var label = date.getFullYear() + '年' + (date.getMonth() + 1) + '月' + date.getDate() + '日 ' +
+      day.weekdayName + '，' + kindText + myTeamName() + shift.name;
+    if (day.leader) label += '，值班长' + day.leader;
+    return label;
   }
 
   function outsideAriaLabel(date) {
-    var key = isoKey(date);
-    var day = dayMap.get(key);
     var base = date.getFullYear() + '年' + (date.getMonth() + 1) + '月' + date.getDate() + '日 ' +
       WEEKDAY_NAMES[date.getDay()];
-    if (day) {
-      return base + '，切换到' + (date.getMonth() + 1) + '月查看排班';
+    if (dayMap.has(isoKey(date))) {
+      return base + '，切换到' + date.getFullYear() + ' 年 ' + (date.getMonth() + 1) + ' 月查看排班';
     }
     return base;
   }
 
-  function renderGrid(animateMonth) {
-    var first = new Date(YEAR, viewMonth, 1);
+  function buildMonthHtml(year, month, selectedKey) {
+    var first = new Date(year, month, 1);
     var firstOffset = (first.getDay() + 6) % 7; // Monday-first
-    var count = monthLength(viewMonth);
+    var count = monthLength(year, month);
     var total = Math.ceil((firstOffset + count) / 7) * 7;
-    var rows = total / 7;
     var html = [];
 
     for (var index = 0; index < total; index += 1) {
-      var date = new Date(YEAR, viewMonth, 1 - firstOffset + index);
+      var date = new Date(year, month, 1 - firstOffset + index);
       var key = isoKey(date);
-      var inMonth = date.getMonth() === viewMonth;
+      var inMonth = date.getFullYear() === year && date.getMonth() === month;
       var day = inMonth ? dayMap.get(key) : null;
       var number = '<span class="day-number">' + date.getDate() + '</span>';
 
@@ -274,7 +322,7 @@
 
       var mine = myShift(day);
       var info = shiftInfo(mine);
-      var selected = key === selectedDate;
+      var selected = key === selectedKey;
       var cellClasses = ['day-cell', 'tone-' + info.tone];
       if (day.kind === 'weekend') cellClasses.push('is-weekend');
       if (day.kind === 'holiday') cellClasses.push('is-holiday');
@@ -299,37 +347,35 @@
       );
     }
 
-    grid.innerHTML = html.join('');
-    grid.dataset.rows = String(rows);
-    grid.setAttribute('aria-label', YEAR + ' 年 ' + (viewMonth + 1) + ' 月日历');
+    return html.join('');
+  }
 
-    if (animateMonth && renderedMonth !== null && renderedMonth !== viewMonth) {
-      grid.classList.remove('is-refreshing');
-      // Read layout once so the same keyframes can replay on consecutive switches.
-      void grid.offsetWidth;
-      grid.classList.add('is-refreshing');
-      window.setTimeout(function () { grid.classList.remove('is-refreshing'); }, 380);
-    }
-    renderedMonth = viewMonth;
+  function renderGrid() {
+    grid.innerHTML = buildMonthHtml(viewYear, viewMonth, selectedDate);
+    grid.dataset.rows = String(monthRowCount(viewYear, viewMonth));
+    grid.dataset.year = String(viewYear);
+    grid.dataset.month = String(viewMonth);
+    grid.setAttribute('aria-label', viewYear + ' 年 ' + (viewMonth + 1) + ' 月日历');
   }
 
   function renderHeader() {
     var month = meta.months[viewMonth];
     els.monthNumber.textContent = pad2(viewMonth + 1);
     els.monthLabel.textContent = month.name;
-    els.monthEnglish.textContent = YEAR + ' · ' + month.english;
-    els.monthEnglish.setAttribute('data-short', String(YEAR));
-    els.monthTrigger.setAttribute('aria-label', '选择月份，当前 ' + YEAR + ' 年 ' + month.name);
-    els.prevMonth.disabled = viewMonth <= 0;
-    els.nextMonth.disabled = viewMonth >= MONTH_COUNT - 1;
+    els.monthEnglish.textContent = viewYear + ' · ' + month.english;
+    els.monthEnglish.setAttribute('data-short', String(viewYear));
+    els.monthTrigger.setAttribute('aria-label', '选择月份，当前 ' + viewYear + ' 年 ' + month.name);
+    var monthIndex = currentMonthIndex();
+    els.prevMonth.disabled = monthIndex <= 0;
+    els.nextMonth.disabled = monthIndex >= TOTAL_MONTHS - 1;
   }
 
   function renderMonthSummary() {
     var counts = {};
     SHIFT_ORDER.forEach(function (shift) { counts[shift] = 0; });
-    var length = monthLength(viewMonth);
+    var length = monthLength(viewYear, viewMonth);
     for (var dayNumber = 1; dayNumber <= length; dayNumber += 1) {
-      var day = dayMap.get(dateInMonth(viewMonth, dayNumber));
+      var day = dayMap.get(dateInMonth(viewYear, viewMonth, dayNumber));
       if (!day) continue;
       var mine = myShift(day);
       if (Object.prototype.hasOwnProperty.call(counts, mine)) counts[mine] += 1;
@@ -343,7 +389,7 @@
     });
     els.myMonthSummary.innerHTML = html;
     els.myMonthSummary.setAttribute('aria-label',
-      YEAR + ' 年 ' + (viewMonth + 1) + ' 月 ' + myTeamName() + '班次统计');
+      viewYear + ' 年 ' + (viewMonth + 1) + ' 月 ' + myTeamName() + '班次统计');
   }
 
   function renderDetail() {
@@ -381,7 +427,20 @@
       els.myTeamTag.innerHTML = '<i aria-hidden="true"></i>' + escapeHtml(myTeamName());
     }
 
-    els.leaderSeal.textContent = day.leader;
+    els.leaderSeal.textContent = day.leader || '—';
+    els.leaderSeal.classList.toggle('is-empty', !day.leader);
+    if (els.leaderNote) els.leaderNote.textContent = day.leader ? '当班负责人' : '留空';
+    if (els.leaderFine) {
+      els.leaderFine.textContent = day.leader
+        ? '原表仅列单字姓氏，未补全名'
+        : ((meta.leaderEmptyNote && meta.leaderEmptyNote[String(date.getFullYear())]) ||
+          '值班负责人留空');
+    }
+    if (els.detailFootnoteText) {
+      els.detailFootnoteText.textContent = date.getFullYear() === YEAR
+        ? '班次按原表字抄录，「学」通常为学习；原表未注明起止时刻。'
+        : '班次按 2027 年表规律顺延推算，非原表；值班负责人留空。「学」通常为学习；未注明起止时刻。';
+    }
 
     var myIndex = myTeamIndex();
     var rows = [];
@@ -421,21 +480,23 @@
         '<span class="shift-copy">' + escapeHtml(myTeamName()) + ' · ' + escapeHtml(mine) + '</span>' +
         '</button></div>';
     } else {
-      var statusText = now.getFullYear() < YEAR
-        ? '今日不在排班范围 · ' + YEAR + ' 年排班尚未开始'
-        : '今日不在排班范围 · ' + YEAR + ' 年排班已结束';
+      var beforeStart = todayKey < COVERAGE_START;
+      var edgeYear = beforeStart ? FIRST_YEAR : LAST_YEAR;
+      var statusText = beforeStart
+        ? '今日不在排班范围 · ' + FIRST_YEAR + ' 年排班尚未开始'
+        : '今日不在排班范围 · ' + LAST_YEAR + ' 年排班已结束';
       html += '<div class="today-right">' +
         '<span class="today-status">' + escapeHtml(statusText) + '</span>' +
-        '<button class="text-button" type="button" data-today-go>查看 ' + YEAR + ' 年' +
+        '<button class="text-button" type="button" data-today-go>查看 ' + edgeYear + ' 年' +
         '<svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></button></div>';
     }
     els.todayLine.innerHTML = html;
   }
 
-  function renderAll(options) {
-    var animateMonth = !!(options && options.animateMonth);
+  function renderAll() {
+    if (monthAnimating) cancelMonthSlide();
     renderHeader();
-    renderGrid(animateMonth);
+    renderGrid();
     renderMonthSummary();
     renderDetail();
   }
@@ -445,47 +506,75 @@
     if (cell) cell.focus({ preventScroll: true });
   }
 
-  function selectDate(key, options) {
-    if (!dayMap.has(key)) return false;
-    var opts = options || {};
-    var previousMonth = viewMonth;
-    var active = document.activeElement;
-    var gridHadFocus = !!(active && grid.contains(active));
-    var date = parseIso(key);
-
-    selectedDate = key;
-    viewMonth = date.getMonth();
-    if (opts.updateHash !== false) writeHash(key);
-
-    renderAll({ animateMonth: previousMonth !== viewMonth });
-
+  function finishSelection(key, opts, gridHadFocus) {
     if (opts.openSheet && isMobileView()) {
       openDetailSheet();
     } else if (opts.focus || gridHadFocus) {
       focusDateCell(key);
     }
+  }
+
+  function selectDate(key, options) {
+    if (!dayMap.has(key)) return false;
+    var opts = options || {};
+    var active = document.activeElement;
+    var gridHadFocus = !!(active && grid.contains(active));
+    var date = parseIso(key);
+    var targetIndex = monthIndexFor(date.getFullYear(), date.getMonth());
+    var previousIndex = currentMonthIndex();
+    if (opts.updateHash !== false) writeHash(key);
+
+    if (targetIndex !== previousIndex) {
+      var openSheetAfter = !!(opts.openSheet && isMobileView());
+      animateMonthSlide({
+        targetIndex: targetIndex,
+        targetDate: key,
+        dir: targetIndex > previousIndex ? 1 : -1,
+        fromDrag: false,
+        dx: 0,
+        onDone: openSheetAfter ? function () { finishSelection(key, opts, gridHadFocus); } : null
+      });
+      // Focus can move to the new month's cell immediately: the main grid already
+      // holds the target month, so keyboard navigation keeps working mid-slide.
+      if (!openSheetAfter) finishSelection(key, opts, gridHadFocus);
+      return true;
+    }
+
+    selectedDate = key;
+    viewYear = date.getFullYear();
+    viewMonth = date.getMonth();
+    renderAll();
+    finishSelection(key, opts, gridHadFocus);
     return true;
   }
 
   function goToMonth(monthIndex) {
-    if (monthIndex < 0 || monthIndex >= MONTH_COUNT) return false;
+    if (monthIndex < 0 || monthIndex >= TOTAL_MONTHS) return false;
     var currentDay = Number(selectedDate.slice(8, 10)) || 1;
-    var targetDay = Math.min(currentDay, monthLength(monthIndex));
-    return selectDate(dateInMonth(monthIndex, targetDay), { focus: false, openSheet: false });
+    var year = yearForMonthIndex(monthIndex);
+    var month = monthForMonthIndex(monthIndex);
+    var targetDay = Math.min(currentDay, monthLength(year, month));
+    return selectDate(dateInMonth(year, month, targetDay), { focus: false, openSheet: false });
   }
 
-  function goToDefaultWithToast() {
-    var target = dayMap.has(DEFAULT_DATE) ? DEFAULT_DATE : (days[0] && days[0].date);
-    if (!target) return;
+  function goToCoverageEdge() {
+    var beforeStart = todayKey < COVERAGE_START;
+    var target = beforeStart
+      ? dateInMonth(FIRST_YEAR, 0, 1)
+      : dateInMonth(LAST_YEAR, 11, 31);
+    if (!dayMap.has(target)) target = beforeStart ? COVERAGE_START : COVERAGE_END;
+    if (!dayMap.has(target)) return;
     selectDate(target, { focus: false, openSheet: false });
-    toast('今天不在 ' + YEAR + ' 年排班范围，已显示 ' + YEAR + ' 年 1 月');
+    toast('今天不在排班范围，已显示 ' + (beforeStart
+      ? FIRST_YEAR + ' 年 1 月'
+      : LAST_YEAR + ' 年 12 月'));
   }
 
   function goToToday() {
     if (dayMap.has(todayKey)) {
       selectDate(todayKey, { focus: false, openSheet: false });
     } else {
-      goToDefaultWithToast();
+      goToCoverageEdge();
     }
   }
 
@@ -538,50 +627,289 @@
     return true;
   }
 
-  /* ---------- swipe months (touch) ---------- */
+  /* ---------- month slide transition & touch drag ---------- */
 
-  var SWIPE_MIN_DISTANCE = 52;
-  var SWIPE_MAX_DURATION = 900;
+  var SLIDE_MS = 280;
+  var DRAG_SETTLE_MS = 240;
+  var DRAG_SLOP = 8;
+  var SWIPE_COMMIT_DISTANCE = 52;
+  var SWIPE_FLICK_DISTANCE = 40;
+  var SWIPE_FLICK_MS = 220;
+  var SLIDE_EASING = 'cubic-bezier(.22,.8,.28,1)';
 
   function swipeBlocked() {
     return sheetOpen || !!document.querySelector('dialog[open]');
   }
 
-  function handleTouchStart(event) {
-    if (swipeBlocked() || event.touches.length !== 1) {
-      touchState = null;
+  function viewportWidth() {
+    return (els.monthViewport && els.monthViewport.clientWidth) || grid.offsetWidth || 1;
+  }
+
+  function resetSlideVisuals() {
+    window.clearTimeout(monthSlideTimer);
+    grid.style.transition = '';
+    grid.style.transform = '';
+    if (els.monthOutgoing) {
+      els.monthOutgoing.hidden = true;
+      els.monthOutgoing.innerHTML = '';
+      els.monthOutgoing.style.transition = '';
+      els.monthOutgoing.style.transform = '';
+      els.monthOutgoing.style.height = '';
+    }
+    if (els.monthNeighbor) {
+      els.monthNeighbor.hidden = true;
+      els.monthNeighbor.innerHTML = '';
+      els.monthNeighbor.style.transition = '';
+      els.monthNeighbor.style.transform = '';
+    }
+    els.monthViewport.classList.remove('is-month-animating', 'is-dragging');
+    els.monthViewport.removeAttribute('data-transitioning');
+    monthAnimating = false;
+  }
+
+  function cancelMonthSlide() {
+    monthSlideToken += 1;
+    resetSlideVisuals();
+  }
+
+  // Slide from the current month to targetIndex. For button / keyboard / picker
+  // changes the old month exits to the side and the new month enters from the
+  // opposite side. For a finger drag the same motion continues from the exact
+  // drag offset, so there is no jump when the finger lifts.
+  function animateMonthSlide(opts) {
+    var targetYear = yearForMonthIndex(opts.targetIndex);
+    var targetMonth = monthForMonthIndex(opts.targetIndex);
+    var targetDate = opts.targetDate;
+    var dir = opts.dir >= 0 ? 1 : -1;
+    var width = viewportWidth();
+    var oldHtml = grid.innerHTML;
+    var oldRows = grid.dataset.rows;
+    var oldHeight = grid.getBoundingClientRect().height;
+    var newHtml;
+    var newRows;
+    if (opts.fromDrag && els.monthNeighbor && !els.monthNeighbor.hidden && els.monthNeighbor.innerHTML) {
+      newHtml = els.monthNeighbor.innerHTML;
+      newRows = els.monthNeighbor.dataset.rows || String(monthRowCount(targetYear, targetMonth));
+    } else {
+      newHtml = buildMonthHtml(targetYear, targetMonth, targetDate);
+      newRows = String(monthRowCount(targetYear, targetMonth));
+    }
+    var startOld = opts.fromDrag ? opts.dx : 0;
+    var startNew = dir * width + startOld;
+    cancelMonthSlide();
+    var token = ++monthSlideToken;
+
+    // The old month is kept as an aria-hidden ghost that slides out. The main
+    // grid becomes the target month immediately, so state and DOM never disagree.
+    els.monthOutgoing.innerHTML = oldHtml;
+    els.monthOutgoing.dataset.rows = oldRows;
+    els.monthOutgoing.style.height = oldHeight + 'px';
+    els.monthOutgoing.hidden = false;
+    els.monthOutgoing.style.transition = 'none';
+    els.monthOutgoing.style.transform = 'translate3d(' + startOld + 'px,0,0)';
+
+    grid.innerHTML = newHtml;
+    grid.dataset.rows = newRows;
+    grid.dataset.year = String(targetYear);
+    grid.dataset.month = String(targetMonth);
+    grid.setAttribute('aria-label', targetYear + ' 年 ' + (targetMonth + 1) + ' 月日历');
+    grid.style.transition = 'none';
+    grid.style.transform = 'translate3d(' + startNew + 'px,0,0)';
+
+    viewYear = targetYear;
+    viewMonth = targetMonth;
+    selectedDate = targetDate;
+    writeHash(targetDate);
+    renderHeader();
+    renderMonthSummary();
+    renderDetail();
+
+    var duration = prefersReducedMotion() ? 0 : (opts.duration || SLIDE_MS);
+    var onDone = opts.onDone || null;
+    monthAnimating = true;
+    els.monthViewport.classList.add('is-month-animating');
+    els.monthViewport.setAttribute('data-transitioning', 'true');
+    els.monthViewport.classList.remove('is-dragging');
+
+    var finalize = function () {
+      if (token !== monthSlideToken) return;
+      resetSlideVisuals();
+      if (onDone) onDone();
+    };
+
+    if (duration === 0) {
+      finalize();
       return;
     }
+    // Read layout once so both panes start at the drag position before moving.
+    void grid.offsetWidth;
+    grid.style.transition = 'transform ' + duration + 'ms ' + SLIDE_EASING;
+    grid.style.transform = 'translate3d(0,0,0)';
+    els.monthOutgoing.style.transition = 'transform ' + duration + 'ms ' + SLIDE_EASING;
+    els.monthOutgoing.style.transform = 'translate3d(' + (-dir * width) + 'px,0,0)';
+    var onEnd = function (event) {
+      if (event.target !== grid || event.propertyName !== 'transform') return;
+      grid.removeEventListener('transitionend', onEnd);
+      finalize();
+    };
+    grid.addEventListener('transitionend', onEnd);
+    monthSlideTimer = window.setTimeout(finalize, duration + 90);
+  }
+
+  function findTouch(touchList, id) {
+    for (var index = 0; index < touchList.length; index += 1) {
+      if (touchList[index].identifier === id) return touchList[index];
+    }
+    return null;
+  }
+
+  function rubberBand(dx, width) {
+    var sign = dx < 0 ? -1 : 1;
+    return sign * Math.min(Math.abs(dx) * 0.3, width * 0.18);
+  }
+
+  function handleTouchStart(event) {
+    if (swipeBlocked() || event.touches.length !== 1) {
+      dragState = null;
+      return;
+    }
+    if (monthAnimating) cancelMonthSlide();
     var touch = event.touches[0];
-    touchState = { id: touch.identifier, x: touch.clientX, y: touch.clientY, time: Date.now() };
+    dragState = {
+      id: touch.identifier,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      startTime: Date.now(),
+      axis: null,
+      locked: false,
+      dx: 0,
+      dir: 0,
+      targetIndex: -1,
+      targetDate: null,
+      gridHadFocus: !!(document.activeElement && grid.contains(document.activeElement))
+    };
+  }
+
+  function handleTouchMove(event) {
+    var state = dragState;
+    if (!state) return;
+    if (event.touches.length !== 1) {
+      dragState = null;
+      if (state.locked) snapDragBack(state);
+      return;
+    }
+    var touch = findTouch(event.touches, state.id);
+    if (!touch) return;
+    var dx = touch.clientX - state.startX;
+    var dy = touch.clientY - state.startY;
+    if (!state.axis) {
+      if (Math.abs(dx) < DRAG_SLOP && Math.abs(dy) < DRAG_SLOP) return;
+      if (Math.abs(dx) > Math.abs(dy) * 1.2) state.axis = 'x';
+      else {
+        state.axis = 'y';
+        return;
+      }
+    }
+    if (state.axis !== 'x') return;
+    if (event.cancelable) event.preventDefault();
+    var width = viewportWidth();
+    var dir = dx < 0 ? 1 : -1;
+    var target = currentMonthIndex() + dir;
+    state.dx = dx;
+    if (!state.locked) {
+      state.locked = true;
+      els.monthViewport.classList.add('is-dragging');
+      grid.style.transition = 'none';
+      els.monthNeighbor.style.transition = 'none';
+    }
+    if (target < 0 || target >= TOTAL_MONTHS) {
+      state.dir = 0;
+      state.targetIndex = target;
+      state.targetDate = null;
+      els.monthNeighbor.hidden = true;
+      grid.style.transform = 'translate3d(' + rubberBand(dx, width) + 'px,0,0)';
+      return;
+    }
+    if (state.dir !== dir || state.targetIndex !== target) {
+      state.dir = dir;
+      state.targetIndex = target;
+      var targetYear = yearForMonthIndex(target);
+      var targetMonth = monthForMonthIndex(target);
+      var currentDay = Number(selectedDate.slice(8, 10)) || 1;
+      var targetDay = Math.min(currentDay, monthLength(targetYear, targetMonth));
+      state.targetDate = dateInMonth(targetYear, targetMonth, targetDay);
+      els.monthNeighbor.innerHTML = buildMonthHtml(targetYear, targetMonth, state.targetDate);
+      els.monthNeighbor.dataset.rows = String(monthRowCount(targetYear, targetMonth));
+      els.monthNeighbor.dataset.year = String(targetYear);
+      els.monthNeighbor.dataset.month = String(targetMonth);
+      els.monthNeighbor.hidden = false;
+    }
+    grid.style.transform = 'translate3d(' + dx + 'px,0,0)';
+    els.monthNeighbor.style.transform = 'translate3d(' + (dir * width + dx) + 'px,0,0)';
+  }
+
+  function snapDragBack(state) {
+    var width = viewportWidth();
+    var duration = prefersReducedMotion() ? 0 : 210;
+    var token = ++monthSlideToken;
+    var dir = state.dir;
+    monthAnimating = true;
+    els.monthViewport.classList.remove('is-dragging');
+    els.monthViewport.classList.add('is-month-animating');
+    els.monthViewport.setAttribute('data-transitioning', 'true');
+    var finalize = function () {
+      if (token !== monthSlideToken) return;
+      resetSlideVisuals();
+    };
+    if (duration === 0) {
+      finalize();
+      return;
+    }
+    grid.style.transition = 'transform ' + duration + 'ms ' + SLIDE_EASING;
+    grid.style.transform = 'translate3d(0,0,0)';
+    if (dir !== 0) {
+      els.monthNeighbor.style.transition = 'transform ' + duration + 'ms ' + SLIDE_EASING;
+      els.monthNeighbor.style.transform = 'translate3d(' + (dir * width) + 'px,0,0)';
+    }
+    var onEnd = function (event) {
+      if (event.target !== grid || event.propertyName !== 'transform') return;
+      grid.removeEventListener('transitionend', onEnd);
+      finalize();
+    };
+    grid.addEventListener('transitionend', onEnd);
+    monthSlideTimer = window.setTimeout(finalize, duration + 90);
   }
 
   function handleTouchEnd(event, cancelled) {
-    if (!touchState) return;
-    var start = touchState;
-    touchState = null;
-    if (cancelled) return;
+    var state = dragState;
+    if (!state) return;
+    dragState = null;
+    if (state.axis !== 'x' || !state.locked) return;
+    // Any horizontal drag is a gesture, not a tap on the date under the finger.
+    suppressClickUntil = Date.now() + 450;
     var changed = event.changedTouches || [];
-    var touch = null;
-    for (var index = 0; index < changed.length; index += 1) {
-      if (changed[index].identifier === start.id) {
-        touch = changed[index];
-        break;
+    var touch = findTouch(changed, state.id);
+    var dx = touch ? touch.clientX - state.startX : state.dx;
+    var elapsed = Date.now() - state.startTime;
+    var dir = dx < 0 ? 1 : -1;
+    if (!cancelled && state.dir !== 0 && state.dir === dir &&
+      state.targetIndex >= 0 && state.targetIndex < TOTAL_MONTHS) {
+      var farEnough = Math.abs(dx) >= SWIPE_COMMIT_DISTANCE ||
+        (Math.abs(dx) >= SWIPE_FLICK_DISTANCE && elapsed <= SWIPE_FLICK_MS);
+      if (farEnough) {
+        animateMonthSlide({
+          targetIndex: state.targetIndex,
+          targetDate: state.targetDate,
+          dir: state.dir,
+          fromDrag: true,
+          dx: dx,
+          duration: DRAG_SETTLE_MS,
+          onDone: state.gridHadFocus ? function () { focusDateCell(selectedDate); } : null
+        });
+        return;
       }
     }
-    if (!touch) return;
-    var dx = touch.clientX - start.x;
-    var dy = touch.clientY - start.y;
-    var elapsed = Date.now() - start.time;
-    if (elapsed > SWIPE_MAX_DURATION) return;
-    if (Math.abs(dx) < SWIPE_MIN_DISTANCE) return;
-    if (Math.abs(dx) < Math.abs(dy) * 1.25) return;
-
-    // A swipe is a completed gesture, never a date tap—even at a month boundary.
-    suppressClickUntil = Date.now() + 450;
-    var targetMonth = viewMonth + (dx < 0 ? 1 : -1);
-    if (targetMonth < 0 || targetMonth >= MONTH_COUNT) return;
-    goToMonth(targetMonth);
+    snapDragBack(state);
   }
 
   function handleSwipeClick(event) {
@@ -593,15 +921,29 @@
 
   /* ---------- month picker & dialogs ---------- */
 
+  function renderYearTabs() {
+    if (!els.yearTabs) return;
+    var html = [];
+    for (var year = FIRST_YEAR; year <= LAST_YEAR; year += 1) {
+      var current = year === dialogYear;
+      html.push(
+        '<button type="button" class="year-tab' + (current ? ' is-current' : '') + '" ' +
+        'data-year="' + year + '" aria-pressed="' + (current ? 'true' : 'false') + '" ' +
+        'aria-label="' + year + ' 年' + (current ? '，当前显示' : '') + '">' + year + ' 年</button>'
+      );
+    }
+    els.yearTabs.innerHTML = html.join('');
+  }
+
   function renderMonthOptions() {
     var html = [];
     meta.months.forEach(function (month, index) {
-      var current = index === viewMonth;
-      var totalDays = monthLength(index);
+      var current = dialogYear === viewYear && index === viewMonth;
+      var totalDays = monthLength(dialogYear, index);
       html.push(
         '<button type="button" class="month-option' + (current ? ' is-current' : '') + '" ' +
         'data-month="' + index + '"' + (current ? ' aria-current="true"' : '') + ' ' +
-        'aria-label="' + escapeHtml(month.name) + '，' + totalDays + ' 天' +
+        'aria-label="' + dialogYear + ' 年 ' + escapeHtml(month.name) + '，' + totalDays + ' 天' +
         (current ? '，当前月份' : '') + '">' +
         '<span class="month-option-num">' + pad2(index + 1) + '</span>' +
         '<span class="month-option-name">' + escapeHtml(month.name) + '</span>' +
@@ -609,10 +951,13 @@
       );
     });
     els.monthOptions.innerHTML = html.join('');
+    if (els.monthDialogYear) els.monthDialogYear.textContent = String(dialogYear);
   }
 
   function openMonthDialog() {
     if (els.monthDialog.open) return;
+    dialogYear = viewYear;
+    renderYearTabs();
     renderMonthOptions();
     els.monthDialog.showModal();
     window.requestAnimationFrame(function () {
@@ -624,7 +969,7 @@
 
   function chooseMonth(monthIndex) {
     if (els.monthDialog.open) els.monthDialog.close();
-    goToMonth(monthIndex);
+    goToMonth(monthIndexFor(dialogYear, monthIndex));
     window.requestAnimationFrame(function () {
       els.monthTrigger.focus({ preventScroll: true });
     });
@@ -947,8 +1292,8 @@
   /* ---------- events ---------- */
 
   function bindEvents() {
-    els.prevMonth.addEventListener('click', function () { goToMonth(viewMonth - 1); });
-    els.nextMonth.addEventListener('click', function () { goToMonth(viewMonth + 1); });
+    els.prevMonth.addEventListener('click', function () { goToMonth(currentMonthIndex() - 1); });
+    els.nextMonth.addEventListener('click', function () { goToMonth(currentMonthIndex() + 1); });
     els.todayButton.addEventListener('click', goToToday);
     els.monthTrigger.addEventListener('click', openMonthDialog);
     els.themeToggle.addEventListener('click', toggleTheme);
@@ -957,11 +1302,15 @@
     els.closeDetail.addEventListener('click', function () { closeDetailSheet(); });
     els.sheetBackdrop.addEventListener('click', function () { closeDetailSheet(); });
     if (els.calendarPanel) {
-      els.calendarPanel.addEventListener('touchstart', handleTouchStart, { passive: true });
-      els.calendarPanel.addEventListener('touchend', function (event) { handleTouchEnd(event, false); }, { passive: true });
-      els.calendarPanel.addEventListener('touchcancel', function (event) { handleTouchEnd(event, true); }, { passive: true });
-      // Capture phase: a completed swipe must never turn into a date/button tap.
-      els.calendarPanel.addEventListener('click', handleSwipeClick, true);
+      // Touch gestures belong to the month grid only, so swiping a button in
+      // the header or footer never starts a month drag.
+      els.monthViewport.addEventListener('touchstart', handleTouchStart, { passive: true });
+      els.monthViewport.addEventListener('touchmove', handleTouchMove, { passive: false });
+      els.monthViewport.addEventListener('touchend', function (event) { handleTouchEnd(event, false); }, { passive: true });
+      els.monthViewport.addEventListener('touchcancel', function (event) { handleTouchEnd(event, true); }, { passive: true });
+      // Capture phase on the grid only: a completed drag must never turn into
+      // a date tap, while header buttons stay immediately usable after a drag.
+      els.monthViewport.addEventListener('click', handleSwipeClick, true);
     }
 
     grid.addEventListener('click', function (event) {
@@ -977,13 +1326,27 @@
         return;
       }
       var goButton = event.target.closest ? event.target.closest('[data-today-go]') : null;
-      if (goButton) goToDefaultWithToast();
+      if (goButton) goToCoverageEdge();
     });
 
     els.monthOptions.addEventListener('click', function (event) {
       var option = event.target.closest ? event.target.closest('.month-option[data-month]') : null;
       if (option) chooseMonth(Number(option.dataset.month));
     });
+
+    if (els.yearTabs) {
+      els.yearTabs.addEventListener('click', function (event) {
+        var tab = event.target.closest ? event.target.closest('.year-tab[data-year]') : null;
+        if (!tab) return;
+        var year = Number(tab.dataset.year);
+        if (year === dialogYear) return;
+        dialogYear = year;
+        renderYearTabs();
+        renderMonthOptions();
+        var again = els.yearTabs.querySelector('.year-tab[data-year="' + year + '"]');
+        if (again) again.focus({ preventScroll: true });
+      });
+    }
 
     if (els.teamSegment) {
       els.teamSegment.addEventListener('click', function (event) {
@@ -1066,8 +1429,8 @@
       }
       if ((event.key === 'Home' || event.key === 'End') && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
-        var dayNumber = event.key === 'Home' ? 1 : monthLength(viewMonth);
-        var edgeKey = dateInMonth(viewMonth, dayNumber);
+        var dayNumber = event.key === 'Home' ? 1 : monthLength(viewYear, viewMonth);
+        var edgeKey = dateInMonth(viewYear, viewMonth, dayNumber);
         if (dayMap.has(edgeKey)) selectDate(edgeKey, { focus: true, openSheet: false });
         return;
       }
@@ -1076,7 +1439,7 @@
     if ((event.key === 'PageUp' || event.key === 'PageDown') &&
       !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault();
-      goToMonth(viewMonth + (event.key === 'PageDown' ? 1 : -1));
+      goToMonth(currentMonthIndex() + (event.key === 'PageDown' ? 1 : -1));
       return;
     }
 
@@ -1101,7 +1464,9 @@
 
     syncThemeControls(currentTheme());
     selectedDate = initialDate();
-    viewMonth = parseIso(selectedDate).getMonth();
+    var initial = parseIso(selectedDate);
+    viewYear = initial.getFullYear();
+    viewMonth = initial.getMonth();
     writeHash(selectedDate);
     renderAll();
     setupServiceWorker();
@@ -1114,13 +1479,20 @@
     getState: function () {
       return {
         year: YEAR,
+        viewYear: viewYear,
         viewMonth: viewMonth,
+        monthIndex: currentMonthIndex(),
         selectedDate: selectedDate,
         todayKey: todayKey,
         teamIndex: activeTeamIndex,
         teamName: myTeamName(),
         sheetOpen: isSheetOpen(),
-        coveredDays: dayMap.size
+        transitioning: monthAnimating,
+        coveredDays: dayMap.size,
+        firstYear: FIRST_YEAR,
+        lastYear: LAST_YEAR,
+        coverageStart: COVERAGE_START,
+        coverageEnd: COVERAGE_END
       };
     }
   });

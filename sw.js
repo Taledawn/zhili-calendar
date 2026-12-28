@@ -1,7 +1,7 @@
 /* 值历 · offline app shell. Bump CACHE_VERSION when any cached asset changes. */
 'use strict';
 
-const CACHE_VERSION = '1.2.0';
+const CACHE_VERSION = '1.3.0';
 const CACHE_NAME = 'zhili-v' + CACHE_VERSION;
 const APP_SHELL = [
   './',
